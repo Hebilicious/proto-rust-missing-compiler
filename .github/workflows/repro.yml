@@ -1,0 +1,52 @@
+name: repro
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repro:
+    name: rust-toolchain.toml = ${{ matrix.case }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [full, components, targets, profile, channel, none]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Put the case's rust-toolchain.toml at the root
+        if: matrix.case != 'none'
+        run: cp "cases/${{ matrix.case }}.toml" rust-toolchain.toml
+
+      - name: Before (run outside the repository, so rustup reads no toolchain file)
+        working-directory: /
+        run: |
+          rustup --version
+          cat ~/.rustup/settings.toml
+          ls ~/.rustup/toolchains
+
+      - uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0.6.4
+        with:
+          auto-install: true
+        env:
+          PROTO_LOG: trace
+
+      - name: After (run outside the repository)
+        working-directory: /
+        run: |
+          proto --version
+          ls ~/.rustup/toolchains
+          ls ~/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin || true
+          ls ~/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/lib/rustlib || true
+          cat ~/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/lib/rustlib/components || true
+
+      - name: The compiler exists
+        working-directory: /
+        run: |
+          test -x ~/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc
+          test -x ~/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo
